@@ -1,52 +1,75 @@
 package de.fh;
 
-/**
- * Bootstrapping-Klasse zur Simulation des verteilten Systems in einer lokalen JVM.
- * <p>
- * Diese Klasse instanziiert mehrere {@link GcdNode}-Objekte, konfiguriert ihre
- * Nachbarschaftsbeziehungen (Ring-Topologie) und startet sie in separaten Threads.
- * </p>
- */
 public class Launcher {
 
-    /**
-     * Einstiegspunkt der Anwendung.
-     *
-     * @param args Kommandozeilenargumente (werden hier ignoriert).
-     * @throws InterruptedException Wenn der Hauptthread während des Wartens unterbrochen wird.
-     */
     public static void main(String[] args) throws InterruptedException {
-        // Konfiguration: Werte für die GCD-Berechnung
         int[] values = {108, 76, 12, 60, 36};
         int basePort = 8000;
         int count = values.length;
 
         GcdNode[] nodes = new GcdNode[count];
 
-        // 1. Instanziierung der Knoten
+        // 1. Setup
         for (int i = 0; i < count; i++) {
             nodes[i] = new GcdNode(basePort + i, values[i]);
         }
 
-        // 2. Konfiguration der Ring-Topologie
+        // 2. Ring bauen
         for (int i = 0; i < count; i++) {
-            // Berechnet Indizes mit Wrap-Around für den Ring
             int leftIndex = (i - 1 + count) % count;
             int rightIndex = (i + 1) % count;
-
             nodes[i].setNeighbors(basePort + leftIndex, basePort + rightIndex);
         }
 
-        // 3. Starten der Knoten in separaten Threads
+        // 3. Starten
         for (GcdNode node : nodes) {
             new Thread(node::start).start();
         }
 
-        System.out.println("--- System Started. Waiting for convergence ---");
+        System.out.println("--- System gestartet. Überwache auf Terminierung... ---");
 
-        // 4. Warten auf Konvergenz (Simulierte Laufzeit)
-        Thread.sleep(5000);
+        // 4. INTELLIGENTE TERMINIERUNG (Polling)
+        // Statt Thread.sleep(5000) prüfen wir, ob die Werte stabil sind.
 
-        System.out.println("--- Time's up. Checking results ---");
+        boolean isTerminated = false;
+        int stableSeconds = 0;
+        String lastState = "";
+
+        while (!isTerminated) {
+            Thread.sleep(1000); // Check jede Sekunde
+
+            // Zustand aller Nodes abfragen
+            StringBuilder currentState = new StringBuilder();
+            boolean allEqual = true;
+            int firstVal = nodes[0].getMyValue();
+
+            for (GcdNode node : nodes) {
+                int val = node.getMyValue();
+                currentState.append(val).append("|");
+                if (val != firstVal) allEqual = false;
+            }
+
+            String currentString = currentState.toString();
+            System.out.println("Netzwerk-Zustand: " + currentString);
+
+            // Logik: Hat sich was geändert?
+            if (currentString.equals(lastState)) {
+                stableSeconds++;
+            } else {
+                stableSeconds = 0; // Reset, es gab Bewegung!
+            }
+            lastState = currentString;
+
+            // Abbruchbedingung:
+            // 1. Seit 2 Sekunden keine Änderung (stabil)
+            // 2. UND alle haben den gleichen Wert (Konvergenz erreicht)
+            if (stableSeconds >= 2 && allEqual) {
+                System.out.println("--- Terminierung erkannt! (Stabil & Gleich) ---");
+                isTerminated = true;
+            }
+        }
+
+        System.out.println("Endergebnis (ggT): " + nodes[0].getMyValue());
+        System.exit(0);
     }
 }
