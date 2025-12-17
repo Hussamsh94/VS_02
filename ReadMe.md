@@ -1,21 +1,59 @@
-Verteilte GGT-Berechnung (Java Sockets)
-Ein minimalistisches, verteiltes System zur Berechnung des Größten Gemeinsamen Teilers (GGT) in einer Ring-Topologie.
+# Verteilte GGT-Berechnung (Ring-Topologie)
 
-🚀 Schnellstart
-Das Projekt benötigt nur eine Standard-Java-Installation (JDK 8+).
+Dieses Projekt implementiert einen verteilten Algorithmus zur Berechnung des **Größten Gemeinsamen Teilers (GGT / GCD)** in einem Netzwerk. Das System simuliert eine Ring-Topologie, in der unabhängige Knoten über **TCP-Sockets** miteinander kommunizieren, um einen globalen Konsens (den GGT) zu finden.
 
-📂 Projektstruktur
-Launcher.java: Simuliert das Netzwerk. Erstellt 5 Knoten, verknüpft sie zum Ring und startet sie.
+## 📋 Projektübersicht
 
-GcdNode.java: Ein einzelner Netzwerkknoten. Beinhaltet Server-Socket, Thread-Pool und die GGT-Logik.
+Das System besteht aus $N$ Knoten, die in einem logischen Ring angeordnet sind. Jeder Knoten besitzt initial einen Zahlenwert. Durch Nachrichtenaustausch und lokale Berechnungen konvergieren die Werte aller Knoten schrittweise gegen den GGT aller Initialwerte.
 
-Message.java: Datencontainer für den Austausch. Implementiert manuelles JSON-Parsing (ohne Libs).
+### Hauptmerkmale
+* **Keine externen Abhängigkeiten:** Reines Java (JDK Standard Library).
+* **Verteilte Architektur:** Jeder Knoten läuft unabhängig und kommuniziert nur via TCP/IP.
+* **Asynchrone Verarbeitung:** Nutzung von `ExecutorService` für nicht-blockierende Nachrichtenverarbeitung.
+* **Thread-Safety:** Synchronisierter Zugriff auf den lokalen Zustand der Knoten.
+* **Manuelles Protokoll:** Eigene Implementierung einer simplen JSON-Serialisierung.
 
-⚙️ Funktionsweise
-Knoten starten mit Initialwerten (z.B. 108, 76, 12...).
+## 🛠 Komponenten
 
-Jeder Knoten sendet seinen Wert an die Nachbarn.
+### 1. `Launcher.java`
+Die Bootstrapping-Klasse. Sie dient der Simulation des verteilten Systems innerhalb einer einzigen JVM.
+* Erstellt die Knoten-Instanzen.
+* Konfiguriert die Nachbarschaftsbeziehungen (Ring: Links/Rechts).
+* Startet die Knoten in separaten Threads.
+* Wartet auf die Konvergenz des Algorithmus.
 
-Ist ein empfangener Wert kleiner als der eigene, wird der eigene Wert aktualisiert: neu = ((alt - 1) % empfangen) + 1.
+### 2. `GcdNode.java`
+Repräsentiert einen einzelnen Teilnehmer im Ring.
+* **Server-Rolle:** Lauscht auf einem zugewiesenen Port auf eingehende Nachrichten.
+* **Client-Rolle:** Sendet Updates an die linken und rechten Nachbarn.
+* **Logik:** Implementiert den GGT-Update-Algorithmus.
 
-Das System konvergiert, wenn alle Knoten denselben (GGT) Wert haben.
+### 3. `Message.java`
+Das Data Transfer Object (DTO).
+* Kapselt `senderPort` und `value`.
+* Beinhaltet eine manuelle Implementierung von `toJson()` und `fromJson()` zum Parsen der Netzwerk-Strings.
+
+## 🧮 Der Algorithmus
+
+Jeder Knoten führt folgende Logik aus, wenn er eine Nachricht mit dem Wert $y$ von einem Nachbarn empfängt und sein eigener Wert $M$ ist:
+
+1.  **Prüfung:** Ist $y < M$?
+    * Falls **Nein**: Ignorieren (System ist stabil oder eigener Wert ist bereits optimal).
+    * Falls **Ja**: Update durchführen.
+2.  **Berechnung:**
+    $$M_{neu} = ((M - 1) \mod y) + 1$$
+    *Diese Formel stellt sicher, dass das Ergebnis im Bereich $[1, y]$ liegt und mathematisch äquivalent zu einem Schritt des Euklidischen Algorithmus ist, jedoch für positive Ganzzahlen optimiert.*
+3.  **Broadcast:** Der neue Wert $M_{neu}$ wird an den linken und rechten Nachbarn gesendet.
+
+Das System konvergiert, wenn kein Knoten mehr Updates versendet.
+
+## 🚀 Ausführung
+
+### Voraussetzungen
+* Java Development Kit (JDK) 8 oder höher.
+
+### Kompilieren
+Navigieren Sie in das `src`-Verzeichnis (oder das Root-Verzeichnis, je nach Struktur):
+
+```bash
+javac de/fh/*.java
